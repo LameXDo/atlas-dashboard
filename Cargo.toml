@@ -3,6 +3,15 @@ name = "atlas-dashboard"
 version = "1.1.0"
 edition = "2021"
 description = "Native shared dashboard for two Atlas accounts"
+default-run = "atlas-dashboard"
+
+[[bin]]
+name = "atlas-dashboard"
+path = "src/main.rs"
+
+[[bin]]
+name = "atlas-setup"
+path = "src/setup.rs"
 
 [dependencies]
 eframe = { version = "0.31", default-features = false, features = ["glow", "persistence", "default_fonts"] }

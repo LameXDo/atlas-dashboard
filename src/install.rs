@@ -93,10 +93,18 @@ pub fn show_open_window() {
 
 // ------------------------------------------------------------------ Installing
 
+/// Where updates move a version that is still open. There are several because
+/// the first stays in use until that version closes.
+fn leftovers(exe: &Path) -> [PathBuf; 5] {
+    ["old", "old2", "old3", "old4", "old5"].map(|e| exe.with_extension(e))
+}
+
 /// Deletes what an update left behind while the old version was still open.
 pub fn tidy() {
     if let Some(p) = Places::real() {
-        let _ = std::fs::remove_file(p.exe().with_extension("old"));
+        for old in leftovers(&p.exe()) {
+            let _ = std::fs::remove_file(old);
+        }
     }
 }
 
@@ -120,16 +128,17 @@ fn install_to(p: &Places, from: &Path) -> io::Result<()> {
     std::fs::create_dir_all(&p.dir)?;
     if from.canonicalize()? != exe.canonicalize().unwrap_or_default() {
         // An open app can't be overwritten, but it can be moved out of the way.
-        let old = exe.with_extension("old");
-        let _ = std::fs::remove_file(&old);
-        let moved = std::fs::rename(&exe, &old).is_ok();
+        let free = |old: &PathBuf| std::fs::remove_file(old).is_ok() || !old.exists();
+        let old = leftovers(&exe).into_iter().find(free).filter(|old| std::fs::rename(&exe, old).is_ok());
         if let Err(e) = std::fs::copy(from, &exe) {
-            if moved {
-                let _ = std::fs::rename(&old, &exe);
+            if let Some(old) = old {
+                let _ = std::fs::rename(old, &exe);
             }
             return Err(e);
         }
-        let _ = std::fs::remove_file(&old);
+        if let Some(old) = old {
+            let _ = std::fs::remove_file(old);
+        }
     }
     shortcut(&p.shortcut, &exe)?;
     let path = exe.display();
@@ -239,7 +248,7 @@ pub fn uninstall(quiet: bool) -> bool {
     remove(&places);
     // A running program can't delete itself, so this waits for it to close.
     let exe = places.exe();
-    let script = format!("/d /c \"ping -n 3 127.0.0.1 >nul & del \"{}\" & del \"{}\" & rmdir \"{}\"\"", exe.display(), exe.with_extension("old").display(), places.dir.display());
+    let script = format!("/d /c \"ping -n 3 127.0.0.1 >nul & del \"{}\" & del \"{}*\" & rmdir \"{}\"\"", exe.display(), exe.with_extension("old").display(), places.dir.display());
     const NO_WINDOW: u32 = 0x0800_0000;
     let cleaned = std::process::Command::new("cmd").raw_arg(script).current_dir(std::env::temp_dir()).creation_flags(NO_WINDOW).spawn().is_ok();
     if !quiet {
