@@ -1,0 +1,6 @@
+target/
+*.exe
+# Never commit logins or saved data.
+logins.dat
+history.json
+app.ron
